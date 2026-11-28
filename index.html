@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NAZCA · Control de motores</title>
+<style>
+  :root {
+    --g9: #003328; --g7: #004f47; --gold: #c9a34e; --sand: #b8ab7c;
+    --ink: #2c2c2c; --paper: #f7faf7;
+    --muted: #6a716b; --line: #dde3dd; --track: #e4e9e4; --soft: #ebefeb; --off: #c9cfc9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+         font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 0 28px; }
+  header { background: var(--g9); border-bottom: 3px solid var(--gold); padding: 22px 0 18px; }
+  .eyebrow { color: var(--gold); font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+  h1 { color: var(--paper); margin: 4px 0 0; font-size: 28px; }
+
+  .bar { display: flex; gap: 10px; align-items: center; margin-top: 22px; }
+  .port { flex: 1; border: 1px solid var(--line); padding: 11px 14px; font-size: 14px; color: var(--muted); }
+  .port.on { color: var(--ink); }
+  #status { color: var(--muted); font-size: 14px; margin: 10px 0 14px; min-height: 20px; }
+
+  button { font: inherit; border: 0; border-radius: 2px; cursor: pointer; }
+  button:disabled { cursor: default; color: var(--off) !important; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--g9); outline-offset: 2px; }
+  .primary { background: var(--g7); color: var(--paper); font-weight: 700; font-size: 14px; padding: 12px 20px; }
+  .primary:hover:not(:disabled) { background: var(--g9); }
+
+  .alert { display: none; border-left: 4px solid var(--gold); background: #f5efdf; padding: 12px 16px;
+           font-size: 14px; margin-bottom: 14px; line-height: 1.45; }
+  .alert.show { display: block; }
+  .alert b { display: block; margin-bottom: 2px; }
+
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 640px) { .cards { grid-template-columns: 1fr; } }
+  .card { border: 1px solid var(--line); padding: 18px 20px; }
+  .top { display: flex; justify-content: space-between; font-size: 12px; }
+  .name { color: var(--g7); font-weight: 700; letter-spacing: .04em; }
+  .pin { color: var(--muted); }
+  .val { font-size: 58px; font-weight: 700; line-height: 1.1; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .val small { font-size: 24px; color: var(--muted); font-weight: 400; margin-left: 4px; }
+  .state { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+  .dot.ok { background: var(--g7); }
+  .dot.wait { background: var(--gold); }
+
+  input[type=range] {
+    --p: 0%; --fill: var(--g7);
+    -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 3px; margin: 18px 0 10px;
+    background: linear-gradient(to right, var(--fill) 0 var(--p), var(--track) var(--p) 100%);
+    cursor: pointer;
+  }
+  input[type=range]:disabled { --fill: var(--off); cursor: default; }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%;
+    background: var(--gold); border: 3px solid var(--paper); box-shadow: 0 0 0 1px var(--line);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 18px; height: 18px; border-radius: 50%; background: var(--gold); border: 3px solid var(--paper);
+  }
+  input[type=range]:disabled::-webkit-slider-thumb { background: var(--off); }
+  input[type=range]:disabled::-moz-range-thumb { background: var(--off); }
+  .ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 12px; }
+  .quick button { background: var(--soft); color: var(--ink); padding: 8px 0; font-size: 13px; font-weight: 700; }
+  .quick button:hover:not(:disabled) { background: var(--line); }
+
+  .stop { width: 100%; margin-top: 16px; background: var(--g9); color: var(--gold);
+          font-size: 15px; font-weight: 700; letter-spacing: .03em; padding: 16px; }
+  .stop:hover:not(:disabled) { background: var(--g7); }
+  .note { text-align: center; color: var(--muted); font-size: 12px; margin: 10px 0 30px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="eyebrow">NAZCA · SISTEMA DE POTENCIA</div>
+    <h1>Control de motores</h1>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="bar">
+    <div class="port" id="port">Ningún Arduino conectado</div>
+    <button class="primary" id="connect">Conectar</button>
+  </div>
+  <div id="status">Conecta Arduino por USB y pulsa Conectar.</div>
+  <div class="alert" id="alert"></div>
+
+  <div class="cards" id="cards"></div>
+
+  <button class="stop" id="stop">■&nbsp;&nbsp; APAGAR AMBOS MOTORES</button>
+  <div class="note">Si la página deja de comunicarse 1,5 s, Arduino apaga ambos motores por sí solo.</div>
+</main>
+
+<template id="card-tpl">
+  <section class="card">
+    <div class="top"><span class="name"></span><span class="pin"></span></div>
+    <div class="val"><span class="num">—</span><small>%</small></div>
+    <div class="state"><span class="dot"></span><span class="txt">Sin conexión</span></div>
+    <input type="range" min="0" max="100" step="1" value="0">
+    <div class="ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+    <div class="quick"></div>
+  </section>
+</template>
+
+<script>
+const PING_S = 0.5, TIMEOUT_S = 2.0, THROTTLE_S = 0.12, BOOT_S = 2.5;
+const STATUS_RE = /^M1:(\d{1,3})\|M2:(\d{1,3})$/;
+const $ = id => document.getElementById(id);
+const now = () => performance.now() / 1000;
+const enc = new TextEncoder();
+
+let S = fresh();
+let port = null, reader = null, writer = null, loopDone = null;
+
+function fresh() {
+  return { connected: false, closing: false, readyAt: 0, buf: '',
+           target: [0, 0], confirmed: [null, null], dirty: [false, false],
+           sentAt: [0, 0], nextSend: [0, 0], lastRx: 0, lastPing: 0 };
+}
+
+// ---------- interfaz ----------
+const cards = [['MOTOR 1', 6], ['MOTOR 2', 9]].map(([name, pin], i) => {
+  const el = $('card-tpl').content.firstElementChild.cloneNode(true);
+  el.querySelector('.name').textContent = name;
+  el.querySelector('.pin').textContent = `PIN ${pin}`;
+  const range = el.querySelector('input');
+  range.setAttribute('aria-label', `Potencia ${name.toLowerCase()}`);
+  range.addEventListener('pointerdown', () => card.dragging = true);
+  range.addEventListener('pointerup', () => card.dragging = false);
+  range.addEventListener('input', () => { S.target[i] = +range.value; S.dirty[i] = true; paint(); });
+  range.addEventListener('change', () => { S.nextSend[i] = 0; card.dragging = false; });
+  const quick = el.querySelector('.quick');
+  for (const v of [0, 25, 50, 75, 100]) {
+    const b = document.createElement('button');
+    b.textContent = v;
+    b.addEventListener('click', () => setTarget(i, v));
+    quick.appendChild(b);
+  }
+  $('cards').appendChild(el);
+  const card = { el, range, num: el.querySelector('.num'), dot: el.querySelector('.dot'),
+                 txt: el.querySelector('.txt'), buttons: [...quick.children], dragging: false };
+  return card;
+});
+
+function setRange(i, v) {
+  cards[i].range.value = v;
+  cards[i].range.style.setProperty('--p', v + '%');
+}
+
+function enable(on) {
+  for (const c of cards) {
+    c.range.disabled = !on;
+    c.buttons.forEach(b => b.disabled = !on);
+  }
+  $('stop').disabled = !on;
+}
+
+function paint() {
+  const t = now();
+  cards.forEach((c, i) => {
+    c.range.style.setProperty('--p', S.target[i] + '%');
+    if (!S.connected) {
+      c.num.textContent = '—'; c.txt.textContent = 'Sin conexión'; c.dot.className = 'dot';
+      return;
+    }
+    c.num.textContent = S.target[i];
+    const pending = S.dirty[i] || (t - S.sentAt[i] < 1 && S.confirmed[i] !== S.target[i]);
+    if (!pending && S.confirmed[i] === S.target[i]) {
+      c.txt.textContent = `Confirmado por Arduino · ${S.confirmed[i]} %`; c.dot.className = 'dot ok';
+    } else {
+      c.txt.textContent = `Aplicando…  Arduino: ${S.confirmed[i] ?? '—'}${S.confirmed[i] == null ? '' : ' %'}`;
+      c.dot.className = 'dot wait';
+    }
+  });
+}
+
+function status(text) { $('status').textContent = text; }
+function alertBox(title, body) {
+  const a = $('alert');
+  if (!title) { a.className = 'alert'; a.innerHTML = ''; return; }
+  a.innerHTML = '';
+  const b = document.createElement('b'); b.textContent = title;
+  a.append(b, document.createTextNode(body));
+  a.className = 'alert show';
+}
+
+// ---------- acciones ----------
+async function connect() {
+  if (port) { disconnect(); return; }
+  alertBox();
+  if (!('serial' in navigator)) {
+    alertBox('Este navegador no puede usar el USB.',
+      'Abre esta página en Google Chrome o Microsoft Edge en una laptop o PC.');
+    return;
+  }
+  let p;
+  try { p = await navigator.serial.requestPort(); } catch { return; }   // el usuario canceló
+  try { await p.open({ baudRate: 9600 }); }
+  catch (e) {
+    alertBox('No se pudo abrir el puerto.', ' Cierra el Monitor Serie de Arduino IDE (o cualquier otro programa que use el puerto) y vuelve a intentar.');
+    return;
+  }
+  port = p;
+  S = fresh();
+  S.readyAt = now() + BOOT_S;              // Arduino se reinicia al abrir el puerto
+  writer = port.writable.getWriter();
+  loopDone = readLoop(port);
+  const info = port.getInfo();
+  $('port').textContent = info.usbVendorId === 0x2341 || info.usbVendorId === 0x2a03
+    ? 'Arduino conectado por USB' : 'Puerto USB seleccionado';
+  $('port').classList.add('on');
+  $('connect').textContent = 'Desconectar';
+  $('connect').disabled = true;
+  status('Conectando… esperando a que Arduino inicie.');
+}
+
+async function readLoop(p) {
+  reader = p.readable.getReader();
+  const dec = new TextDecoder();
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      S.buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = S.buf.indexOf('\n')) >= 0) {
+        const line = S.buf.slice(0, i).trim();
+        S.buf = S.buf.slice(i + 1);
+        handleLine(line);
+        if (port !== p) return;
+      }
+      if (S.buf.length > 4096) S.buf = S.buf.slice(-512);
+    }
+  } catch (e) {
+    if (port === p) fail('Se perdió la conexión USB.');
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+}
+
+function write(cmd) {
+  if (!writer) return;
+  writer.write(enc.encode(cmd + '\n')).catch(() => { if (port) fail('No se pudo enviar el comando.'); });
+}
+
+function setTarget(i, v) {
+  if (!S.connected || S.closing) return;
+  S.target[i] = v; setRange(i, v);
+  S.dirty[i] = true; S.nextSend[i] = 0;
+  paint();
+}
+
+function stopAll() {
+  if (!port || !S.connected) return;
+  const t = now();
+  S.target = [0, 0]; S.dirty = [false, false]; S.sentAt = [t, t];
+  setRange(0, 0); setRange(1, 0);
+  write('S');
+  paint();
+}
+
+function disconnect() {
+  if (!S.connected) { release('Desconectado'); return; }
+  S.closing = true;
+  enable(false);
+  $('connect').disabled = true;
+  status('Apagando ambos motores antes de desconectar…');
+  stopAll();
+}
+
+// ---------- comunicación ----------
+function handleLine(line) {
+  const m = STATUS_RE.exec(line);
+  if (m) { onStatus(+m[1], +m[2]); return; }
+  if (line.startsWith('Apagado automatico'))
+    status('Arduino apagó los motores: dejó de recibir el latido de la página.');
+}
+
+function onStatus(m1, m2) {
+  const t = now();
+  S.lastRx = t;
+  S.confirmed = [m1, m2];
+  if (S.closing) {
+    if (m1 === 0 && m2 === 0) release('Desconectado · ambos motores confirmados en 0 %');
+    return;
+  }
+  if (!S.connected) {
+    S.connected = true;
+    S.target = [m1, m2]; setRange(0, m1); setRange(1, m2);
+    enable(true);
+    $('connect').disabled = false;
+    status('Conectado · Arduino responde. Mueve cada barra para controlar su motor.');
+  }
+  // Arduino manda: si su valor difiere y no hay un cambio en curso, la barra se ajusta a él.
+  for (let i = 0; i < 2; i++) {
+    if (!S.dirty[i] && t - S.sentAt[i] > 1 && S.target[i] !== S.confirmed[i] && !cards[i].dragging) {
+      S.target[i] = S.confirmed[i]; setRange(i, S.target[i]);
+    }
+  }
+  paint();
+}
+
+function tick() {
+  if (!port) return;
+  const t = now();
+  if (S.readyAt) {
+    if (t < S.readyAt) return;
+    S.readyAt = 0;
+    S.lastRx = S.lastPing = t;
+    S.sentAt = [t, t];
+    write('S');
+    $('connect').disabled = false;
+    if (!S.connected) status('Verificando que Arduino tenga el código por porcentaje…');
+    return;
+  }
+  if (!S.closing) {
+    for (let i = 0; i < 2; i++) {
+      if (S.dirty[i] && t >= S.nextSend[i]) {
+        write(`${'AB'[i]}${S.target[i]}`);
+        S.dirty[i] = false; S.sentAt[i] = t; S.nextSend[i] = t + THROTTLE_S;
+      }
+    }
+  }
+  if (t - S.lastPing >= PING_S) { write('P'); S.lastPing = t; }
+  if (t - S.lastRx > TIMEOUT_S) {
+    fail(S.connected ? 'Arduino dejó de responder.'
+                     : 'Arduino no respondió. Verifica que tenga cargado el código nuevo (control por porcentaje).');
+  }
+}
+
+async function release(message) {
+  const p = port, r = reader, w = writer, done = loopDone;
+  port = reader = writer = loopDone = null;
+  S = fresh();
+  enable(false);
+  setRange(0, 0); setRange(1, 0);
+  paint();
+  status(message);
+  $('port').textContent = 'Ningún Arduino conectado';
+  $('port').classList.remove('on');
+  $('connect').textContent = 'Conectar';
+  $('connect').disabled = false;
+  if (!p) return;
+  try { await r?.cancel(); } catch {}
+  try { await done; } catch {}
+  try { w?.releaseLock(); } catch {}
+  try { await p.close(); } catch {}
+}
+
+function fail(reason) {
+  release('Conexión perdida o sin respuesta · estado de los motores desconocido');
+  alertBox('No se pudo confirmar el control. ',
+    reason + ' Arduino apaga ambos motores a los 1,5 s de perder el latido de la página. ' +
+    'Si aun así siguen girando, corta su alimentación.');
+}
+
+// ---------- arranque ----------
+$('connect').addEventListener('click', connect);
+$('stop').addEventListener('click', stopAll);
+if ('serial' in navigator) {
+  navigator.serial.addEventListener('disconnect', e => { if (e.target === port) fail('Se desconectó el cable USB.'); });
+} else {
+  alertBox('Este navegador no puede usar el USB.',
+    ' Abre esta página en Google Chrome o Microsoft Edge en una laptop o PC.');
+}
+window.addEventListener('pagehide', () => { if (port && S.connected) write('S'); });
+enable(false);
+paint();
+setInterval(tick, 40);
+</script>
+</body>
+</html>

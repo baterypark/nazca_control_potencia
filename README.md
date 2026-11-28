@@ -1,6 +1,8 @@
 # NAZCA · Control de potencia
 
-Panel de escritorio (Python + tkinter) y sketch de Arduino para controlar **dos motores de forma individual**, de 0 a 100 %, en la maqueta del sistema de potencia del FSAE eléctrico de NAZCA.
+Página web y sketch de Arduino para controlar **dos motores de forma individual**, de 0 a 100 %, en la maqueta del sistema de potencia del FSAE eléctrico de NAZCA.
+
+**Abrir el panel:** https://baterypark.github.io/nazca_control_potencia/ (en Chrome o Edge)
 
 ![Panel de control](docs/panel.png)
 
@@ -9,18 +11,17 @@ Panel de escritorio (Python + tkinter) y sketch de Arduino para controlar **dos 
 | Archivo | Qué es |
 |---|---|
 | `arduino/controlDigitalMotorNAZCA1-2/controlDigitalMotorNAZCA1-2.ino` | Sketch: PWM por porcentaje en los pines 6 y 9, con apagado automático |
-| `control_motores.py` | Panel con una barra por motor, confirmación del estado y botón de apagado |
+| `index.html` | Panel web (Web Serial): una barra por motor, confirmación del estado y botón de apagado |
+| `control_motores.py` | La misma interfaz como app de escritorio en Python, por si no hay Chrome/Edge |
 
 ## Uso
 
-1. Sube el sketch al Arduino desde el Arduino IDE.
-2. Cierra el Monitor Serie.
-3. En Windows:
-   ```
-   py -m pip install pyserial
-   py control_motores.py
-   ```
-4. Elige el puerto y pulsa **Conectar**. Al conectar, ambos motores arrancan en 0 %.
+1. Sube el sketch al Arduino desde el Arduino IDE (solo la primera vez).
+2. Cierra el Monitor Serie del Arduino IDE.
+3. Abre el link en **Chrome o Edge** en la laptop. Firefox y Safari no permiten usar el puerto USB desde una página.
+4. Pulsa **Conectar**, elige el Arduino en la ventana del navegador y pulsa **Conectar** otra vez. Ambos motores arrancan en 0 %.
+
+Alternativa sin navegador (Windows): `py -m pip install pyserial` y luego `py control_motores.py`.
 
 ## Protocolo serie (9600 baud, una línea por comando)
 
@@ -40,7 +41,7 @@ El ciclo de trabajo PWM se calcula como $\text{PWM} = \text{round}\left(\frac{n 
 
 - El panel envía un latido cada 0,5 s. Si Arduino pasa **1,5 s** sin recibir comandos, apaga ambos motores por su cuenta, por ejemplo si se cuelga la PC o se desconecta el USB.
 - Desde el Monitor Serie no se envía latido, así que el apagado automático no se activa y se puede probar a mano (fin de línea: "Nueva línea").
-- Si el panel pierde la conexión y los motores siguen girando, corta su alimentación.
+- Si se pierde la conexión y los motores siguen girando, corta su alimentación.
 
 ## Nota sobre los pines
 
